@@ -17,6 +17,7 @@ COOKLANG_RE = re.compile(
     r"|~([^@#~{}\n]*?)\{([^}]*)\}"
 )
 SECTION_RE = re.compile(r"=+\s*(.+?)\s*=*")
+URL_RE = re.compile(r"https?://[^\s<>\"']+")
 
 CSS = """
 :root {
@@ -253,6 +254,7 @@ h1.recipe-title {
 .notes-list { margin: 0; padding-left: 1.2rem; }
 .notes-list li { margin-bottom: .5rem; }
 .notes-list li:last-child { margin-bottom: 0; }
+.notes-list a { overflow-wrap: anywhere; }
 .ing { font-weight: 600; }
 .tool { font-style: italic; color: var(--muted); }
 .timer {
@@ -367,6 +369,31 @@ def aggregate_ingredients(ingredients):
         else:
             result.append([name, None, amt_str, unit])
     return [tuple(item) for item in result]
+
+
+def format_note_html(text):
+    parts = []
+    pos = 0
+    for m in URL_RE.finditer(text):
+        start, end = m.span()
+        url = m.group(0)
+        trailing = ""
+        while url and url[-1] in ".,;:!?)":
+            if url[-1] == ")" and url.count("(") >= url.count(")"):
+                break
+            trailing = url[-1] + trailing
+            url = url[:-1]
+        if start > pos:
+            parts.append(html.escape(text[pos:start]))
+        if url:
+            esc_url = html.escape(url, quote=True)
+            parts.append(f'<a href="{esc_url}" target="_blank" rel="noopener">{esc_url}</a>')
+        if trailing:
+            parts.append(html.escape(trailing))
+        pos = end
+    if pos < len(text):
+        parts.append(html.escape(text[pos:]))
+    return "".join(parts)
 
 
 def format_meta_line(meta):
@@ -557,7 +584,7 @@ def render_recipe(meta, ingredients, cookware, steps, notes, img_name):
     steps_html = render_steps(steps)
     notes_html = (
         f'<section class="panel notes-panel"><h2>Notas y trucos</h2>'
-        f'<ul class="notes-list">{"".join(f"<li>{html.escape(n)}</li>" for n in notes)}</ul></section>'
+        f'<ul class="notes-list">{"".join(f"<li>{format_note_html(n)}</li>" for n in notes)}</ul></section>'
         if notes else ""
     )
 
